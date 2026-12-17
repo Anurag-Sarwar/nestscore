@@ -3,6 +3,8 @@ import express from "express";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
 import { env } from "./config/env";
+import { prisma } from "./config/prisma";
+import { redis } from "./config/redis";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestIdMiddleware } from "./middleware/requestId";
 import { NotFoundError } from "./utils/AppError";
@@ -25,8 +27,41 @@ app.get("/healthz", (_req, res) => {
   res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
-app.get("/readyz", (_req, res) => {
-  res.status(200).json({ status: "ready", timestamp: new Date().toISOString() });
+app.get("/readyz", async (_req, res) => {
+  const [dbResult, redisResult] = await Promise.allSettled([
+    prisma.$queryRaw`SELECT 1`,
+    redis.ping(),
+  ]);
+
+  if (dbResult.status === "rejected") {
+    logger.error(
+      { err: dbResult.reason },
+      "Readiness check failed: database unreachable"
+    );
+  }
+
+  if (redisResult.status === "rejected") {
+    logger.error(
+      { err: redisResult.reason },
+      "Readiness check failed: redis unreachable"
+    );
+  }
+
+  const database = dbResult.status === "fulfilled" ? "up" : "down";
+  const redisStatus =
+    redisResult.status === "fulfilled" && redisResult.value === "PONG"
+      ? "up"
+      : "down";
+  const isReady = database === "up" && redisStatus === "up";
+
+  res.status(isReady ? 200 : 503).json({
+    status: isReady ? "ready" : "not_ready",
+    checks: {
+      database,
+      redis: redisStatus,
+    },
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.use((req, _res, next) => {

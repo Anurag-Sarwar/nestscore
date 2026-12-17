@@ -1,0 +1,252 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "cjs"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+enum GroupRole {
+  OWNER
+  MEMBER
+}
+
+enum PropertyStatus {
+  SHORTLISTED
+  VISITED
+  APPLIED
+  REJECTED
+  SIGNED
+}
+
+enum CommuteMode {
+  DRIVING
+  WALKING
+  CYCLING
+}
+
+enum LeaseStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ClauseSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String?
+  name         String
+  avatarUrl    String?
+  googleId     String?  @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens       RefreshToken[]
+  memberships         GroupMember[]
+  addedProperties     Property[]
+  propertyScores      PropertyScore[]
+  commuteDestinations CommuteDestination[]
+  uploadedLeases      LeaseDocument[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model SearchGroup {
+  id         String   @id @default(uuid())
+  name       String
+  inviteCode String   @unique
+  maxBudget  Int?
+  currency   String   @default("INR")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  members             GroupMember[]
+  properties          Property[]
+  criteria            Criteria[]
+  commuteDestinations CommuteDestination[]
+
+  @@map("search_groups")
+}
+
+model GroupMember {
+  id       String    @id @default(uuid())
+  groupId  String
+  userId   String
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group SearchGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+model Property {
+  id         String         @id @default(uuid())
+  groupId    String
+  addedById  String
+  title      String
+  address    String
+  latitude   Float?
+  longitude  Float?
+  rent       Int
+  deposit    Int?
+  bedrooms   Int?
+  bathrooms  Float?
+  areaSqft   Int?
+  listingUrl String?
+  notes      String?
+  status     PropertyStatus @default(SHORTLISTED)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  group          SearchGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  addedBy        User            @relation(fields: [addedById], references: [id], onDelete: Cascade)
+  scores         PropertyScore[]
+  leaseDocuments LeaseDocument[]
+
+  @@index([groupId])
+  @@index([groupId, status])
+  @@map("properties")
+}
+
+model Criteria {
+  id        String   @id @default(uuid())
+  groupId   String
+  name      String
+  weight    Int      @default(3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group  SearchGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  scores PropertyScore[]
+
+  @@unique([groupId, name])
+  @@index([groupId])
+  @@map("criteria")
+}
+
+model PropertyScore {
+  id         String   @id @default(uuid())
+  propertyId String
+  criteriaId String
+  userId     String
+  score      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  criteria Criteria @relation(fields: [criteriaId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, criteriaId, userId])
+  @@index([propertyId])
+  @@index([criteriaId])
+  @@map("property_scores")
+}
+
+model CommuteDestination {
+  id        String      @id @default(uuid())
+  groupId   String
+  userId    String
+  label     String
+  address   String
+  latitude  Float
+  longitude Float
+  mode      CommuteMode @default(DRIVING)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  group SearchGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@index([userId])
+  @@map("commute_destinations")
+}
+
+model LeaseDocument {
+  id           String      @id @default(uuid())
+  propertyId   String
+  uploadedById String
+  fileName     String
+  s3Key        String      @unique
+  mimeType     String      @default("application/pdf")
+  fileSize     Int
+  status       LeaseStatus @default(PENDING)
+  summary      String?
+  riskScore    Int?
+  errorMessage String?
+  analyzedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  property   Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  uploadedBy User          @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  clauses    LeaseClause[]
+  chunks     LeaseChunk[]
+
+  @@index([propertyId])
+  @@map("lease_documents")
+}
+
+model LeaseClause {
+  id          String         @id @default(uuid())
+  documentId  String
+  category    String
+  severity    ClauseSeverity
+  title       String
+  excerpt     String
+  explanation String
+  pageNumber  Int?
+  createdAt   DateTime       @default(now())
+
+  document LeaseDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@map("lease_clauses")
+}
+
+model LeaseChunk {
+  id         String                       @id @default(uuid())
+  documentId String
+  chunkIndex Int
+  content    String
+  pageNumber Int?
+  embedding  Unsupported("vector(768)")?
+  createdAt  DateTime                     @default(now())
+
+  document LeaseDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+  @@map("lease_chunks")
+}

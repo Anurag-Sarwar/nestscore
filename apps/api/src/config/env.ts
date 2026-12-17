@@ -13,6 +13,21 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace"])
     .default("info"),
+  DATABASE_URL: z
+    .string()
+    .min(1, "DATABASE_URL is required")
+    .refine(
+      (val) =>
+        val.startsWith("postgresql://") || val.startsWith("postgres://"),
+      "DATABASE_URL must be a valid PostgreSQL connection string"
+    ),
+  REDIS_URL: z
+    .string()
+    .min(1, "REDIS_URL is required")
+    .refine(
+      (val) => val.startsWith("redis://") || val.startsWith("rediss://"),
+      "REDIS_URL must be a valid Redis connection string"
+    ),
 });
 
 const parsed = envSchema.safeParse(process.env);

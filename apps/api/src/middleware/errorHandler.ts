@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
+import { Prisma } from "../generated/prisma/client";
 import { AppError } from "../utils/AppError";
 import { logger } from "../utils/logger";
 
@@ -34,6 +35,41 @@ export function errorHandler(
       requestId,
     });
     return;
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === "P2002") {
+      res.status(409).type("application/problem+json").json({
+        type: "https://nestscore.app/errors/conflict",
+        title: "Conflict",
+        status: 409,
+        detail: "A record with that value already exists.",
+        requestId,
+      });
+      return;
+    }
+
+    if (err.code === "P2025") {
+      res.status(404).type("application/problem+json").json({
+        type: "https://nestscore.app/errors/not-found",
+        title: "Not Found",
+        status: 404,
+        detail: "The requested record was not found.",
+        requestId,
+      });
+      return;
+    }
+
+    if (err.code === "P2003") {
+      res.status(400).type("application/problem+json").json({
+        type: "https://nestscore.app/errors/bad-request",
+        title: "Bad Request",
+        status: 400,
+        detail: "Referenced record does not exist.",
+        requestId,
+      });
+      return;
+    }
   }
 
   logger.error({ err, requestId }, "Unhandled server error");
