@@ -28,6 +28,11 @@ const envSchema = z.object({
       (val) => val.startsWith("redis://") || val.startsWith("rediss://"),
       "REDIS_URL must be a valid Redis connection string"
     ),
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
 });
 
 const parsed = envSchema.safeParse(process.env);
