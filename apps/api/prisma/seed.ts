@@ -1,5 +1,5 @@
 import { prisma } from "../src/config/prisma";
-import type { PropertyStatus } from "../src/generated/prisma/client";
+import type { CommuteMode, PropertyStatus } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/utils/auth";
 
 const DEMO_PASSWORD = "DemoPassword123!";
@@ -104,6 +104,37 @@ const DEMO_FLATS: DemoFlatSeed[] = [
   },
 ];
 
+interface DemoDestinationSeed {
+  id: string;
+  label: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  mode: CommuteMode;
+  owner: "demo" | "roommate";
+}
+
+const DEMO_DESTINATIONS: DemoDestinationSeed[] = [
+  {
+    id: "22222222-2222-4222-8222-222222222201",
+    label: "Ananya's Office (Sector V)",
+    address: "Salt Lake Sector V, Kolkata 700091",
+    latitude: 22.5726,
+    longitude: 88.431,
+    mode: "DRIVING",
+    owner: "demo",
+  },
+  {
+    id: "22222222-2222-4222-8222-222222222202",
+    label: "Rohan's Studio (Park Street)",
+    address: "Park Street, Kolkata 700016",
+    latitude: 22.5529,
+    longitude: 88.3532,
+    mode: "CYCLING",
+    owner: "roommate",
+  },
+];
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -198,8 +229,19 @@ async function main() {
     }
   }
 
+  for (const dest of DEMO_DESTINATIONS) {
+    const { owner, ...destData } = dest;
+    const userId = owner === "demo" ? demoUser.id : roommate.id;
+
+    await prisma.commuteDestination.upsert({
+      where: { id: dest.id },
+      update: { ...destData, groupId: group.id, userId },
+      create: { ...destData, groupId: group.id, userId },
+    });
+  }
+
   console.log(
-    `Seeded "${group.name}" with ${DEMO_FLATS.length} flats & collaborative ratings!`
+    `Seeded "${group.name}" with ${DEMO_FLATS.length} flats, collaborative ratings & ${DEMO_DESTINATIONS.length} commute destinations!`
   );
 }
 
