@@ -9,6 +9,9 @@ import { redis } from "./config/redis";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestIdMiddleware } from "./middleware/requestId";
 import { authRouter } from "./modules/auth/auth.routes";
+import { groupsRouter } from "./modules/groups/groups.routes";
+import { propertiesRouter } from "./modules/properties/properties.routes";
+import { rankingRouter } from "./modules/ranking/ranking.routes";
 import { NotFoundError } from "./utils/AppError";
 import { logger } from "./utils/logger";
 
@@ -68,6 +71,9 @@ app.get("/readyz", async (_req, res) => {
 });
 
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/groups", groupsRouter);
+app.use("/api/v1/groups/:groupId/properties", propertiesRouter);
+app.use("/api/v1/groups/:groupId/rankings", rankingRouter);
 
 app.use((req, _res, next) => {
   next(new NotFoundError(`Route ${req.method} ${req.originalUrl} not found`));
