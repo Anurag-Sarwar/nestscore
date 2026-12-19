@@ -12,6 +12,7 @@ import { authRouter } from "./modules/auth/auth.routes";
 import { groupsRouter } from "./modules/groups/groups.routes";
 import { propertiesRouter } from "./modules/properties/properties.routes";
 import { rankingRouter } from "./modules/ranking/ranking.routes";
+import { commutesRouter } from "./modules/commutes/commutes.routes";
 import { NotFoundError } from "./utils/AppError";
 import { logger } from "./utils/logger";
 
@@ -74,6 +75,7 @@ app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/groups", groupsRouter);
 app.use("/api/v1/groups/:groupId/properties", propertiesRouter);
 app.use("/api/v1/groups/:groupId/rankings", rankingRouter);
+app.use("/api/v1/groups/:groupId/commutes", commutesRouter);
 
 app.use((req, _res, next) => {
   next(new NotFoundError(`Route ${req.method} ${req.originalUrl} not found`));
