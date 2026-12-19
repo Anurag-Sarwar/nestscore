@@ -1,6 +1,8 @@
 import { prisma } from "../src/config/prisma";
 import type { CommuteMode, PropertyStatus } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/utils/auth";
+import { analyzeLeaseDeterministic } from "../src/modules/leases/lease.analyzer";
+import { chunkLeaseText } from "../src/modules/leases/leases.service";
 
 const DEMO_PASSWORD = "DemoPassword123!";
 
@@ -135,6 +137,18 @@ const DEMO_DESTINATIONS: DemoDestinationSeed[] = [
   },
 ];
 
+const DEMO_LEASE_ID = "33333333-3333-4333-8333-333333333301";
+const DEMO_LEASE_PROPERTY_ID = "11111111-1111-4111-8111-111111111103";
+const DEMO_LEASE_TEXT = [
+  "RESIDENTIAL LEAVE AND LICENSE AGREEMENT — Ballygunge Garden Terrace 3BHK, Ballygunge Circular Rd, Kolkata 700019.",
+  "1. Monthly rent is INR 34,000 payable via bank transfer on or before the 5th day of each calendar month.",
+  "2. Tenant shall maintain a refundable security deposit of INR 1,02,000 (3 months rent), refundable within 30 days of handover.",
+  "3. Lock-in period: A strict lock-in period of 12 months applies to the Tenant from the commencement date.",
+  "4. Rent escalation: Upon renewal after 11 months, an annual rent escalation of 15% shall apply automatically.",
+  "5. Inspection access: The Landlord reserves the right to enter the flat without prior notice for periodic inspections.",
+  "6. Notice & move-out: Either party may issue 30 days written notice after the lock-in period, subject to a mandatory painting charge deducted from the deposit.",
+].join(" ");
+
 async function main() {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
@@ -240,8 +254,74 @@ async function main() {
     });
   }
 
+  const leaseAnalysis = analyzeLeaseDeterministic(DEMO_LEASE_TEXT);
+  const leaseChunks = chunkLeaseText(DEMO_LEASE_TEXT);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.leaseDocument.upsert({
+      where: { id: DEMO_LEASE_ID },
+      update: {
+        propertyId: DEMO_LEASE_PROPERTY_ID,
+        uploadedById: demoUser.id,
+        fileName: "ballygunge-sample-lease.txt",
+        s3Key: "leases/demo/ballygunge-sample-lease.txt",
+        mimeType: "text/plain",
+        fileSize: Buffer.byteLength(DEMO_LEASE_TEXT, "utf8"),
+        status: "COMPLETED",
+        summary: leaseAnalysis.summary,
+        riskScore: leaseAnalysis.riskScore,
+        errorMessage: null,
+        analyzedAt: new Date(),
+      },
+      create: {
+        id: DEMO_LEASE_ID,
+        propertyId: DEMO_LEASE_PROPERTY_ID,
+        uploadedById: demoUser.id,
+        fileName: "ballygunge-sample-lease.txt",
+        s3Key: "leases/demo/ballygunge-sample-lease.txt",
+        mimeType: "text/plain",
+        fileSize: Buffer.byteLength(DEMO_LEASE_TEXT, "utf8"),
+        status: "COMPLETED",
+        summary: leaseAnalysis.summary,
+        riskScore: leaseAnalysis.riskScore,
+        analyzedAt: new Date(),
+      },
+    });
+
+    await tx.leaseClause.deleteMany({ where: { documentId: DEMO_LEASE_ID } });
+    if (leaseAnalysis.redFlags.length > 0) {
+      await tx.leaseClause.createMany({
+        data: leaseAnalysis.redFlags.map((flag) => ({
+          documentId: DEMO_LEASE_ID,
+          category: flag.clauseTitle.toLowerCase().includes("lock-in")
+            ? "LOCK_IN"
+            : flag.clauseTitle.toLowerCase().includes("escalation")
+            ? "RENT"
+            : flag.clauseTitle.toLowerCase().includes("entry")
+            ? "PRIVACY"
+            : "MAINTENANCE",
+          severity: flag.severity,
+          title: flag.clauseTitle,
+          excerpt: flag.excerpt,
+          explanation: `${flag.explanation} Negotiation tip: ${flag.negotiationTip}`,
+        })),
+      });
+    }
+
+    await tx.leaseChunk.deleteMany({ where: { documentId: DEMO_LEASE_ID } });
+    if (leaseChunks.length > 0) {
+      await tx.leaseChunk.createMany({
+        data: leaseChunks.map((content, chunkIndex) => ({
+          documentId: DEMO_LEASE_ID,
+          chunkIndex,
+          content,
+        })),
+      });
+    }
+  });
+
   console.log(
-    `Seeded "${group.name}" with ${DEMO_FLATS.length} flats, collaborative ratings & ${DEMO_DESTINATIONS.length} commute destinations!`
+    `Seeded "${group.name}" with ${DEMO_FLATS.length} flats, ${DEMO_DESTINATIONS.length} commute destinations & 1 analyzed lease (${leaseAnalysis.redFlags.length} clauses, ${leaseChunks.length} chunks, risk ${leaseAnalysis.riskScore}/100)!`
   );
 }
 
