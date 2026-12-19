@@ -52,3 +52,13 @@ export class ConflictError extends AppError {
     super(409, "Conflict", detail, "https://nestscore.app/errors/conflict");
   }
 }
+export class TooManyRequestsError extends AppError {
+  constructor(detail = "Too many requests, please try again later") {
+    super(
+      429,
+      "Too Many Requests",
+      detail,
+      "https://nestscore.app/errors/too-many-requests"
+    );
+  }
+}

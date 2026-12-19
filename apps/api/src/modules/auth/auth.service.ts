@@ -16,6 +16,8 @@ import {
 import { logger } from "../../utils/logger";
 import type { LoginInput, RegisterInput } from "./auth.schema";
 
+const DEMO_USER_EMAIL = "demo@nestscore.app";
+
 const publicUserSelect = {
   id: true,
   email: true,
@@ -123,6 +125,21 @@ export async function loginUser(
   };
 
   return createSession(publicUser);
+}
+
+export async function loginDemoUser(): Promise<AuthSessionResult> {
+  const demoUser = await prisma.user.findUnique({
+    where: { email: DEMO_USER_EMAIL },
+    select: publicUserSelect,
+  });
+
+  if (!demoUser) {
+    throw new NotFoundError(
+      "Demo account is not seeded yet. Please run the seed script."
+    );
+  }
+
+  return createSession(demoUser);
 }
 
 export async function refreshSession(

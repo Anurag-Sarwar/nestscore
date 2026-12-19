@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createRateLimiter } from "../../middleware/rateLimiter";
 import { requireAuth } from "../../middleware/requireAuth";
 import { UnauthorizedError } from "../../utils/AppError";
 import {
@@ -9,6 +10,7 @@ import {
 import { loginSchema, registerSchema } from "./auth.schema";
 import {
   getCurrentUser,
+  loginDemoUser,
   loginUser,
   logoutSession,
   refreshSession,
@@ -17,7 +19,19 @@ import {
 
 export const authRouter = Router();
 
-authRouter.post("/register", async (req, res, next) => {
+const authStrictLimiter = createRateLimiter({
+  keyPrefix: "auth-strict",
+  windowSeconds: 60,
+  maxRequests: 5,
+});
+
+const authRefreshLimiter = createRateLimiter({
+  keyPrefix: "auth-refresh",
+  windowSeconds: 60,
+  maxRequests: 30,
+});
+
+authRouter.post("/register", authStrictLimiter, async (req, res, next) => {
   try {
     const input = registerSchema.parse(req.body);
     const session = await registerUser(input);
@@ -38,7 +52,7 @@ authRouter.post("/register", async (req, res, next) => {
   }
 });
 
-authRouter.post("/login", async (req, res, next) => {
+authRouter.post("/login", authStrictLimiter, async (req, res, next) => {
   try {
     const input = loginSchema.parse(req.body);
     const session = await loginUser(input);
@@ -59,7 +73,27 @@ authRouter.post("/login", async (req, res, next) => {
   }
 });
 
-authRouter.post("/refresh", async (req, res, next) => {
+authRouter.post("/demo-login", authStrictLimiter, async (_req, res, next) => {
+  try {
+    const session = await loginDemoUser();
+
+    res.cookie(
+      REFRESH_COOKIE_NAME,
+      session.refreshToken,
+      getRefreshCookieOptions()
+    );
+
+    res.status(200).json({
+      user: session.user,
+      accessToken: session.accessToken,
+      expiresIn: session.expiresIn,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/refresh", authRefreshLimiter, async (req, res, next) => {
   try {
     const rawRefreshToken: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
 
