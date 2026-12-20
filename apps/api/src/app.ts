@@ -18,6 +18,7 @@ import { NotFoundError } from "./utils/AppError";
 import { logger } from "./utils/logger";
 
 export const app = express();
+app.set("trust proxy", 1);
 
 app.use(requestIdMiddleware);
 app.use(
