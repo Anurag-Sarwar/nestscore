@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nestscore-api
+    runtime: node
+    plan: free
+    region: singapore
+    healthCheckPath: /readyz
+    buildCommand: npm ci && npm exec --workspace=apps/api -- prisma generate && npm run build --workspace=apps/api
+    startCommand: npm run start --workspace=apps/api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true

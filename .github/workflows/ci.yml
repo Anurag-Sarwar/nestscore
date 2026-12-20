@@ -1,0 +1,45 @@
+name: NestScore CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Build & Unit Tests
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/nestscore_ci
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install monorepo dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm exec --workspace=apps/api -- prisma generate
+
+      - name: Typecheck API, Web & Tests
+        run: |
+          npm run typecheck --workspace=apps/api
+          npm run typecheck --workspace=apps/web
+          npm exec --workspace=apps/api -- tsc -p tests/tsconfig.json --noEmit
+
+      - name: Build API & Web production bundles
+        run: |
+          npm run build --workspace=apps/api
+          npm run build --workspace=apps/web
+
+      - name: Run deterministic ranking unit tests
+        run: npm run test --workspace=apps/api -- tests/ranking.test.ts
