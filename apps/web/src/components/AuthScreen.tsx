@@ -49,7 +49,7 @@ export function AuthScreen() {
           onClick={() => void runAuth(loginDemo)}
           className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
         >
-          {busy ? "Signing in..." : "One-Click Demo Account (Ananya)"}
+          {busy ? "Signing in..." : "One-Click Demo Account"}
         </button>
 
         {error && (
