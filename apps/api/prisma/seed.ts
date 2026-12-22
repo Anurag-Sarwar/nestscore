@@ -119,7 +119,7 @@ interface DemoDestinationSeed {
 const DEMO_DESTINATIONS: DemoDestinationSeed[] = [
   {
     id: "22222222-2222-4222-8222-222222222201",
-    label: "Ananya's Office (Sector V)",
+    label: "Office (Sector V)",
     address: "Salt Lake Sector V, Kolkata 700091",
     latitude: 22.5726,
     longitude: 88.431,
@@ -128,7 +128,7 @@ const DEMO_DESTINATIONS: DemoDestinationSeed[] = [
   },
   {
     id: "22222222-2222-4222-8222-222222222202",
-    label: "Rohan's Studio (Park Street)",
+    label: "Studio (Park Street)",
     address: "Park Street, Kolkata 700016",
     latitude: 22.5529,
     longitude: 88.3532,
@@ -154,8 +154,8 @@ async function main() {
 
   const demoUser = await prisma.user.upsert({
     where: { email: "demo@nestscore.app" },
-    update: { name: "Ananya Demo", passwordHash },
-    create: { email: "demo@nestscore.app", name: "Ananya Demo", passwordHash },
+    update: { name: "Demo", passwordHash },
+    create: { email: "demo@nestscore.app", name: "Demo", passwordHash },
   });
 
   const roommate = await prisma.user.upsert({

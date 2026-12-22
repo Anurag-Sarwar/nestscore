@@ -1,12 +1,52 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../lib/api";
-import { fetchCommuteMatrix, type CommuteMatrixData } from "../lib/commutes";
+import type { AuthUser } from "../lib/auth";
+import {
+  fetchCommuteMatrix,
+  type CommuteDestinationHeader,
+  type CommuteMatrixData,
+} from "../lib/commutes";
 
 interface CommutesPanelProps {
   groupId: string;
 }
 
+function isDemoAccount(ownerId: string | null, ownerName: string | null, currentUser: AuthUser | null): boolean {
+  if (ownerName?.trim().toLowerCase() === "demo") return true;
+  if (ownerId && currentUser?.id === ownerId && currentUser.email.toLowerCase() === "demo@nestscore.app") {
+    return true;
+  }
+  return false;
+}
+
+function formatDestinationHeading(
+  dest: CommuteDestinationHeader,
+  currentUser: AuthUser | null
+): { title: string; isCurrentUser: boolean } {
+  const isDemo = isDemoAccount(dest.ownerId, dest.ownerName, currentUser);
+  const isCurrentUser = Boolean(!isDemo && dest.ownerId && currentUser?.id === dest.ownerId);
+
+  if (isDemo || !dest.ownerName) {
+    return { title: dest.label, isCurrentUser: false };
+  }
+
+  const firstName = dest.ownerName.trim().split(/\s+/)[0];
+  if (!firstName) {
+    return { title: dest.label, isCurrentUser };
+  }
+
+  // Avoid doubling if a user manually typed their own name into the label (e.g. "Rohan's Gym")
+  if (dest.label.toLowerCase().startsWith(firstName.toLowerCase())) {
+    return { title: dest.label, isCurrentUser };
+  }
+
+  const possessive = firstName.toLowerCase().endsWith("s") ? `${firstName}'` : `${firstName}'s`;
+  return { title: `${possessive} ${dest.label}`, isCurrentUser };
+}
+
 export function CommutesPanel({ groupId }: CommutesPanelProps) {
+  const { user } = useAuth();
   const [data, setData] = useState<CommuteMatrixData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +66,7 @@ export function CommutesPanel({ groupId }: CommutesPanelProps) {
   }, [groupId, refreshTick]);
 
   const rows = data?.rows ?? [];
-  const destinations = rows[0]?.commutes ?? [];
+  const destinations = data?.destinations ?? [];
   const stats = data?.cacheStats;
   const isWarm = Boolean(stats && stats.totalPairs > 0 && stats.cacheHits === stats.totalPairs);
 
@@ -68,11 +108,20 @@ export function CommutesPanel({ groupId }: CommutesPanelProps) {
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <th className="py-2.5 pr-4">Flat</th>
-                {destinations.map((d) => (
-                  <th key={d.destinationId} className="py-2.5 px-3">
-                    {d.label} <span className="font-normal text-slate-400">({d.mode})</span>
-                  </th>
-                ))}
+                {destinations.map((d) => {
+                  const { title, isCurrentUser } = formatDestinationHeading(d, user);
+                  return (
+                    <th key={d.destinationId} className="py-2.5 px-3">
+                      {title}{" "}
+                      <span className="font-normal text-slate-400">({d.mode})</span>
+                      {isCurrentUser && (
+                        <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600">
+                          You
+                        </span>
+                      )}
+                    </th>
+                  );
+                })}
                 <th className="py-2.5 pl-3 text-right">Avg</th>
               </tr>
             </thead>
